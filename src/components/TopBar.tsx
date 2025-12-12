@@ -4,7 +4,7 @@ import { useState } from 'react'
 export default function TopBar() {
   const [selectedTime, setSelectedTime] = useState('yesterday')
   const [selectedProject, setSelectedProject] = useState('all')
-  const [hasAlert, setHasAlert] = useState(true)
+  const [hasAlert, setHasAlert] = useState(false)
 
   const timeOptions = [
     { value: 'yesterday', label: '昨日' },

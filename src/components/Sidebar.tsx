@@ -1,4 +1,4 @@
-import { 
+﻿import { 
   LayoutDashboard, 
   BarChart3, 
   Film, 
@@ -6,7 +6,8 @@ import {
   ChevronLeft,
   ChevronRight
 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { useNavigate, useLocation } from 'react-router-dom'
 
 interface SidebarProps {
   isOpen: boolean
@@ -14,23 +15,49 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ isOpen, onToggle }: SidebarProps) {
-  const [activeMenu, setActiveMenu] = useState('dashboard')
-
+  const navigate = useNavigate()
+  const location = useLocation()
+  
+  const getActiveMenu = () => {
+    if (location.pathname === '/') return 'dashboard'
+    if (location.pathname.startsWith('/reports') || location.pathname === '/replay-analysis') return 'reports'
+    if (location.pathname === '/material') return 'material'
+    return 'dashboard'
+  }
+  
+  const [activeMenu, setActiveMenu] = useState(getActiveMenu())
+  const [expandedMenus, setExpandedMenus] = useState<Set<string>>(new Set())
+  
   const menuItems = [
-    { id: 'dashboard', label: '全局指挥舱', icon: LayoutDashboard },
+    { id: 'dashboard', label: '全局指挥舱', icon: LayoutDashboard, path: '/' },
     { 
       id: 'reports', 
       label: '多维报表分析', 
       icon: BarChart3,
       children: [
-        { id: 'project', label: '项目分析' },
-        { id: 'channel', label: '渠道分析' },
-        { id: 'crowd', label: '人群包分析' }
+        { id: 'project', label: '项目分析', path: '/reports/project' },
+        { id: 'channel', label: '渠道分析', path: '/reports/channel' },
+        { id: 'crowd', label: '人群包分析', path: '/reports/crowd' },
+        { id: 'replay', label: '投放复盘分析', path: '/replay-analysis' }
       ]
     },
-    { id: 'material', label: '智能素材引擎', icon: Film },
+    { id: 'material', label: '智能素材引擎', icon: Film, path: '/material' },
     { id: 'settings', label: '配置管理', icon: Settings }
   ]
+  
+  // 当路径变化时，同步更新 activeMenu 状态
+  useEffect(() => {
+    const newActiveMenu = getActiveMenu()
+    if (newActiveMenu !== activeMenu) {
+      setActiveMenu(newActiveMenu)
+    }
+    // 如果当前路径匹配某个子菜单，自动展开父菜单
+    menuItems.forEach(item => {
+      if (item.children && item.children.some(child => child.path === location.pathname)) {
+        setExpandedMenus(prev => new Set(prev).add(item.id))
+      }
+    })
+  }, [location.pathname])
 
   return (
     <div className={`bg-dark-surface border-r border-dark-border transition-all duration-300 ${
@@ -63,14 +90,43 @@ export default function Sidebar({ isOpen, onToggle }: SidebarProps) {
       <nav className="flex-1 py-4">
         {menuItems.map((item) => {
           const Icon = item.icon
-          const isActive = activeMenu === item.id
+          // 判断父菜单是否激活：如果当前路径匹配父菜单路径，或者匹配任何子菜单路径
+          const isParentActive = activeMenu === item.id || 
+            (item.children && item.children.some(child => child.path === location.pathname))
+          // 判断是否展开：如果菜单有子项，使用 expandedMenus 状态；否则使用 isParentActive
+          const isExpanded = item.children 
+            ? expandedMenus.has(item.id)
+            : isParentActive
+          // 判断是否应该显示子菜单：菜单栏打开且父菜单展开
+          const shouldShowChildren = isOpen && item.children && isExpanded
           
           return (
             <div key={item.id}>
               <button
-                onClick={() => setActiveMenu(item.id)}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (item.children) {
+                    // 如果有子菜单，切换展开/收起状态
+                    setExpandedMenus(prev => {
+                      const newSet = new Set(prev)
+                      if (newSet.has(item.id)) {
+                        newSet.delete(item.id)
+                      } else {
+                        newSet.add(item.id)
+                      }
+                      return newSet
+                    })
+                    setActiveMenu(item.id)
+                  } else {
+                    // 如果没有子菜单，直接导航
+                    setActiveMenu(item.id)
+                    if (item.path) {
+                      navigate(item.path)
+                    }
+                  }
+                }}
                 className={`w-full flex items-center gap-3 px-4 py-3 mb-1 transition-colors ${
-                  isActive 
+                  isParentActive 
                     ? 'bg-dark-accent text-white' 
                     : 'text-dark-textSecondary hover:bg-dark-card hover:text-white'
                 }`}
@@ -80,12 +136,26 @@ export default function Sidebar({ isOpen, onToggle }: SidebarProps) {
               </button>
               
               {/* 子菜单 */}
-              {isOpen && item.children && isActive && (
+              {shouldShowChildren && (
                 <div className="ml-8 mt-1 space-y-1">
                   {item.children.map((child) => (
                     <button
                       key={child.id}
-                      className="w-full text-left px-4 py-2 text-sm text-dark-textSecondary hover:text-white hover:bg-dark-card rounded transition-colors"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (child.path) {
+                          navigate(child.path)
+                          // 保持父菜单激活状态，不改变 activeMenu 为子菜单 id
+                          setActiveMenu(item.id)
+                          // 确保父菜单保持展开
+                          setExpandedMenus(prev => new Set(prev).add(item.id))
+                        }
+                      }}
+                      className={`w-full text-left px-4 py-2 text-sm rounded transition-colors ${
+                        location.pathname === child.path
+                          ? 'bg-dark-accent text-white'
+                          : 'text-dark-textSecondary hover:text-white hover:bg-dark-card'
+                      }`}
                     >
                       {child.label}
                     </button>
@@ -99,4 +169,3 @@ export default function Sidebar({ isOpen, onToggle }: SidebarProps) {
     </div>
   )
 }
-
